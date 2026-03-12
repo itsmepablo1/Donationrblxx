@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - Roblox Donation Proxy</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+    <nav class="navbar">
+        <div class="navbar-brand">
+            <h1>Roblox Donation Proxy</h1>
+        </div>
+        <div class="navbar-menu">
+            <a href="/admin" class="btn btn-secondary" style="margin-right: 10px;">Kembali ke Dashboard</a>
+            <a href="/logout" class="btn btn-logout">Logout</a>
+        </div>
+    </nav>
+
+    <main class="dashboard-container settings-container">
+        <div class="dashboard-header">
+            <h2>Pengaturan Akun</h2>
+            <p>Kelola profil Anda dan tambahkan admin baru ke sistem.</p>
+        </div>
+
+        <div class="settings-grid">
+            
+            <!-- Tambah Admin Card -->
+            <div class="settings-card" id="add-admin-card">
+                <div class="card-header">
+                    <h3>Tambah Admin Baru</h3>
+                    <p>Buat akun login terpisah untuk pengurus lain.</p>
+                </div>
+                <div class="card-body">
+                    <form id="addAdminForm" class="settings-form">
+                        <div id="add-admin-msg" class="alert hidden"></div>
+                        <div class="input-group">
+                            <label for="newUsername">Username Baru</label>
+                            <input type="text" id="newUsername" name="username" required placeholder="Contoh: moderator1">
+                        </div>
+                        <div class="input-group">
+                            <label for="newPassword">Password</label>
+                            <input type="password" id="newPassword" name="password" required placeholder="Minimal 6 karakter">
+                        </div>
+                        <div class="input-group">
+                            <label for="confirmNewPassword">Ulangi Password</label>
+                            <input type="password" id="confirmNewPassword" name="confirmPassword" required placeholder="Ketik ulang password">
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="btn-add-admin">Tambahkan Admin</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Ubah Profil Card -->
+            <div class="settings-card" id="profile-card">
+                <div class="card-header">
+                    <h3>Ubah Password</h3>
+                    <p>Login saat ini sebagai: <strong id="current-username-display">...</strong></p>
+                </div>
+                <div class="card-body">
+                    <form id="changePasswordForm" class="settings-form">
+                        <div id="change-pwd-msg" class="alert hidden"></div>
+                        
+                        <div id="master-admin-warning" class="alert alert-warning hidden" style="margin-bottom: 1.5rem;">
+                            <strong>Info:</strong> Anda login menggunakan Master Akun. Password Anda hanya bisa diubah melalui Pengaturan Environment Variables di Railway, bukan dari halaman ini.
+                        </div>
+
+                        <div id="password-fields">
+                            <div class="input-group">
+                                <label for="oldPassword">Password Lama</label>
+                                <input type="password" id="oldPassword" name="oldPassword" required>
+                            </div>
+                            <div class="input-group">
+                                <label for="updateNewPassword">Password Baru</label>
+                                <input type="password" id="updateNewPassword" name="newPassword" required>
+                            </div>
+                            <div class="input-group">
+                                <label for="confirmUpdatePassword">Ulangi Password Baru</label>
+                                <input type="password" id="confirmUpdatePassword" name="confirmPassword" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary" id="btn-change-pwd">Simpan Password Baru</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // DOM Elements
+        const addAdminForm = document.getElementById('addAdminForm');
+        const changePasswordForm = document.getElementById('changePasswordForm');
+        const currentUserDisplay = document.getElementById('current-username-display');
+        const masterWarning = document.getElementById('master-admin-warning');
+        const passFields = document.getElementById('password-fields');
+
+        // Fetch User Info
+        async function fetchUserInfo() {
+            try {
+                const res = await fetch('/api/admin/me');
+                if (res.redirected) { window.location.href = res.url; return; }
+                const data = await res.json();
+                
+                currentUserDisplay.innerText = data.username + (data.isMaster ? ' (Master)' : '');
+                
+                if (data.isMaster) {
+                    masterWarning.classList.remove('hidden');
+                    passFields.style.opacity = '0.5';
+                    passFields.style.pointerEvents = 'none';
+                }
+            } catch (err) {
+                console.error("Failed to load user info", err);
+            }
+        }
+
+        fetchUserInfo();
+
+        // Helper for displaying messages
+        function showMessage(elementId, isSuccess, message) {
+            const el = document.getElementById(elementId);
+            el.className = `alert ${isSuccess ? 'alert-success' : 'alert-danger'} show`;
+            el.innerText = message;
+            setTimeout(() => { el.className = 'alert hidden'; }, 5000);
+        }
+
+        // Handle Add Admin
+        addAdminForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-add-admin');
+            btn.disabled = true;
+            btn.innerText = "Menyimpan...";
+
+            const formData = {
+                username: addAdminForm.newUsername.value,
+                password: addAdminForm.newPassword.value,
+                confirmPassword: addAdminForm.confirmNewPassword.value
+            };
+
+            try {
+                const res = await fetch('/api/admin/add-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+                const data = await res.json();
+
+                showMessage('add-admin-msg', data.success, data.message);
+                if (data.success) addAdminForm.reset();
+            } catch (err) {
+                showMessage('add-admin-msg', false, "Koneksi ke server gagal.");
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Tambahkan Admin";
+            }
+        });
+
+        // Handle Change Password
+        changePasswordForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-change-pwd');
+            btn.disabled = true;
+            btn.innerText = "Menyimpan...";
+
+            const formData = {
+                oldPassword: changePasswordForm.oldPassword.value,
+                newPassword: changePasswordForm.newPassword.value,
+                confirmPassword: changePasswordForm.confirmPassword.value
+            };
+
+            try {
+                const res = await fetch('/api/admin/change-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(formData)
+                });
+                const data = await res.json();
+
+                showMessage('change-pwd-msg', data.success, data.message);
+                if (data.success) changePasswordForm.reset();
+            } catch (err) {
+                showMessage('change-pwd-msg', false, "Koneksi ke server gagal.");
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Simpan Password Baru";
+            }
+        });
+    </script>
+</body>
+</html>

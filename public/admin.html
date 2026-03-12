@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Roblox Donation Proxy</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="admin-body">
+    <nav class="navbar">
+        <div class="navbar-brand">
+            <h1>Roblox Donation Proxy</h1>
+        </div>
+        <div class="navbar-menu">
+            <a href="/settings" class="btn btn-secondary" style="margin-right: 10px;">Pengaturan</a>
+            <a href="/logout" class="btn btn-logout">Logout</a>
+        </div>
+    </nav>
+
+    <main class="dashboard-container">
+        <div class="dashboard-header">
+            <h2>Dashboard</h2>
+            <p>Pantau donasi yang masuk dan status antrean ke Roblox.</p>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon income">💰</div>
+                <div class="stat-info">
+                    <h3>Total Pendapatan</h3>
+                    <p id="stat-total-amount">Rp 0</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon count">👥</div>
+                <div class="stat-info">
+                    <h3>Total Donasi</h3>
+                    <p id="stat-total-donations">0</p>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon queue">⌛</div>
+                <div class="stat-info">
+                    <h3>Belum Terkirim (Antrean)</h3>
+                    <p id="stat-unsent">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Donations Table -->
+        <div class="table-container">
+            <div class="table-header">
+                <h3>Riwayat Donasi Terbaru</h3>
+                <button id="refresh-btn" class="btn btn-secondary" onclick="fetchData()">🔄 Segarkan</button>
+            </div>
+            <div class="table-responsive">
+                <table class="donations-table">
+                    <thead>
+                        <tr>
+                            <th>Waktu (WIB)</th>
+                            <th>Nama Donatur</th>
+                            <th>Nominal</th>
+                            <th>Pesan</th>
+                            <th>Status Roblox</th>
+                        </tr>
+                    </thead>
+                    <tbody id="donations-body">
+                        <tr>
+                            <td colspan="5" class="text-center">Memuat data...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Format Currency to IDR
+        const formatRupiah = (number) => {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number);
+        };
+
+        // Format Date to localized string
+        const formatDate = (dateString) => {
+            const date = new Date(dateString);
+            return date.toLocaleString('id-ID');
+        };
+
+        // Fetch Data from API
+        async function fetchData() {
+            const btn = document.getElementById('refresh-btn');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '⏳ Menyegarkan...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/api/admin/data');
+                
+                if (response.status === 401 || response.url.includes('/login')) {
+                    // Session expired or logged out
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const data = await response.json();
+                
+                // Update stats
+                document.getElementById('stat-total-amount').innerText = formatRupiah(data.totalAmount);
+                document.getElementById('stat-total-donations').innerText = data.totalDonations;
+                
+                const unsentEl = document.getElementById('stat-unsent');
+                unsentEl.innerText = data.unsentCount;
+                if (data.unsentCount > 0) {
+                    unsentEl.style.color = '#eab308'; // Warning color if there's a queue
+                } else {
+                    unsentEl.style.color = 'inherit';
+                }
+
+                // Update table
+                const tbody = document.getElementById('donations-body');
+                tbody.innerHTML = '';
+
+                if (data.donations.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="5" class="text-center">Belum ada donasi</td></tr>';
+                } else {
+                    data.donations.forEach(donation => {
+                        const tr = document.createElement('tr');
+                        
+                        const statusBadgeClass = donation.sent ? 'badge-success' : 'badge-warning';
+                        const statusText = donation.sent ? 'Terkirim' : 'Menunggu';
+
+                        tr.innerHTML = `
+                            <td>${formatDate(donation.timestamp)}</td>
+                            <td class="font-medium">${donation.name}</td>
+                            <td class="text-amount">${formatRupiah(donation.amount)}</td>
+                            <td><div class="message-cell">${donation.message || '-'}</div></td>
+                            <td><span class="badge ${statusBadgeClass}">${statusText}</span></td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                }
+
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                document.getElementById('donations-body').innerHTML = '<tr><td colspan="5" class="text-center text-danger">Gagal memuat data. Periksa koneksi atau console.</td></tr>';
+            } finally {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        // Initial fetch
+        fetchData();
+
+        // Auto refresh every 10 seconds
+        setInterval(fetchData, 10000);
+    </script>
+</body>
+</html>
